@@ -55,7 +55,7 @@ textarea,select{width:100%;box-sizing:border-box;font:15px/1.5 Georgia,serif;bac
 </main>
 
 <script>
-const LOCAL = "http://127.0.0.1:8765";
+const LOCAL = "";   // served by the LarpToBe Publisher desktop helper
 const $ = s => document.querySelector(s);
 const PRIV = {PUBLIC_TO_EVERYONE: "Everyone", MUTUAL_FOLLOW_FRIENDS: "Friends", FOLLOWER_OF_CREATOR: "Followers", SELF_ONLY: "Only me"};
 let creator = null, queue = [];
@@ -89,7 +89,7 @@ $("#connect").onclick = () => location.href = LOCAL + "/login";
 
 function drawQueue() {
   $("#queue").innerHTML = queue.map(p => `<div class="item" data-id="${p.id}"><b>#${p.id} · ${p.tipo === "video" ? "Video" : "Photos (" + p.n + ")"}</b>
-    ${p.fecha} · ${p.estado}</div>`).join("");
+    ${p.fecha} · ${({pendiente:"queued",programada:"scheduled",publicada:"posted"})[p.estado] || p.estado}</div>`).join("");
   document.querySelectorAll(".item").forEach(el => el.onclick = () => edit(+el.dataset.id));
 }
 
