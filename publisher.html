@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LarpToBe Publisher</title>
+<link rel="stylesheet" href="estilo.css">
+<style>
+main{max-width:1040px}
+header{display:flex;align-items:center;gap:16px;margin-bottom:28px}
+header h1{font-size:1.6rem;margin:0;flex:1}
+.who{display:flex;align-items:center;gap:10px;font-size:.95rem}
+.who img{width:36px;height:36px;border-radius:50%}
+button,.btn{font:inherit;background:#F2EFE8;color:#0b0a09;border:0;border-radius:6px;padding:10px 18px;cursor:pointer}
+button.red{background:#E3241B;color:#fff}
+button.ghost{background:transparent;color:#F2EFE8;border:1px solid #6d6a64}
+button:disabled{opacity:.4;cursor:not-allowed}
+.grid{display:grid;grid-template-columns:300px 1fr;gap:28px}
+.queue{display:flex;flex-direction:column;gap:8px}
+.item{background:rgba(0,0,0,.55);border:1px solid #3a3834;border-radius:8px;padding:10px 12px;cursor:pointer;font-size:.9rem}
+.item.on{border-color:#E3241B}
+.item b{display:block}
+.panel{background:rgba(0,0,0,.6);border:1px solid #3a3834;border-radius:10px;padding:22px}
+.prev{display:flex;gap:8px;overflow-x:auto;margin-bottom:16px}
+.prev img,.prev video{height:300px;border-radius:8px}
+label{display:block;margin:12px 0 4px}
+textarea,select{width:100%;box-sizing:border-box;font:15px/1.5 Georgia,serif;background:#141311;color:#F2EFE8;border:1px solid #4a4741;border-radius:6px;padding:8px}
+.row{display:flex;gap:22px;flex-wrap:wrap;margin:8px 0}
+.row label,.check{display:flex;align-items:center;gap:8px;margin:0}
+.note{color:#B9B5AC;font-size:.85rem}
+.sub{margin:6px 0 0 26px}
+.err{color:#ff6b5e}
+.ok{color:#8fd18f}
+#status{margin-top:14px}
+</style>
+</head>
+<body><main>
+<header>
+  <img class="logo" src="logo.png" alt="LarpToBe logo" style="width:52px;height:52px">
+  <h1>LarpToBe Publisher</h1>
+  <div class="who" id="who"></div>
+</header>
+
+<div id="out" class="panel" hidden>
+  <p>Connect the LarpToBe TikTok account to post the shop's own videos and photos.</p>
+  <button class="red" id="connect">Continue with TikTok</button>
+  <p class="note" id="helper"></p>
+</div>
+
+<div id="in" class="grid" hidden>
+  <div class="queue" id="queue"></div>
+  <div class="panel" id="editor"><p class="note">Choose a post from the queue.</p></div>
+</div>
+</main>
+
+<script>
+const LOCAL = "http://127.0.0.1:8765";
+const $ = s => document.querySelector(s);
+const PRIV = {PUBLIC_TO_EVERYONE: "Everyone", MUTUAL_FOLLOW_FRIENDS: "Friends", FOLLOWER_OF_CREATOR: "Followers", SELF_ONLY: "Only me"};
+let creator = null, queue = [];
+
+async function api(path, body) {
+  const r = await fetch(LOCAL + path, body ? {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)} : {});
+  const d = await r.json();
+  if (!r.ok) throw new Error(d.error || r.status);
+  return d;
+}
+
+async function start() {
+  const err = new URLSearchParams(location.search).get("error");
+  try { await fetch(LOCAL + "/api/queue"); }
+  catch { $("#out").hidden = false; $("#connect").disabled = true;
+          $("#helper").textContent = "The LarpToBe Publisher helper is not running on this computer."; return; }
+  try {
+    const me = await api("/api/me");
+    creator = await api("/api/creator");
+    $("#who").innerHTML = `<img src="${me.avatar_url}" alt=""><span>Posting as <b>@${creator.creator_username}</b></span>
+      <button class="ghost" id="logout">Disconnect</button>`;
+    $("#logout").onclick = async () => { await api("/api/logout"); location.reload(); };
+    queue = await api("/api/queue");
+    $("#in").hidden = false; drawQueue();
+  } catch (e) {
+    $("#out").hidden = false;
+    if (err) $("#helper").textContent = "Sign-in was not completed (" + err + ").";
+  }
+}
+$("#connect").onclick = () => location.href = LOCAL + "/login";
+
+function drawQueue() {
+  $("#queue").innerHTML = queue.map(p => `<div class="item" data-id="${p.id}"><b>#${p.id} · ${p.tipo === "video" ? "Video" : "Photos (" + p.n + ")"}</b>
+    ${p.fecha} · ${p.estado}</div>`).join("");
+  document.querySelectorAll(".item").forEach(el => el.onclick = () => edit(+el.dataset.id));
+}
+
+function edit(id) {
+  document.querySelectorAll(".item").forEach(el => el.classList.toggle("on", +el.dataset.id === id));
+  const p = queue.find(x => x.id === id), video = p.tipo === "video";
+  const max = video ? 2200 : 4000;
+  const media = video ? `<video src="${LOCAL}${p.media[0]}" controls muted playsinline></video>`
+                      : p.media.map(m => `<img src="${LOCAL}${m}" alt="">`).join("");
+  const opts = creator.privacy_level_options.map(o => `<option value="${o}">${PRIV[o] || o}</option>`).join("");
+  $("#editor").innerHTML = `
+    <div class="prev">${media}</div>
+    <label for="cap">Caption</label>
+    <textarea id="cap" rows="4" maxlength="${max}">${p.caption}</textarea>
+    <div class="note"><span id="len"></span> / ${max}</div>
+    <label for="priv">Who can view this post</label>
+    <select id="priv"><option value="" selected disabled>Select who can view</option>${opts}</select>
+    <label>Allow users to</label>
+    <div class="row">
+      <label class="check"><input type="checkbox" id="comment" ${creator.comment_disabled ? "disabled" : ""}> Comment</label>
+      ${video ? `<label class="check"><input type="checkbox" id="duet" ${creator.duet_disabled ? "disabled" : ""}> Duet</label>
+      <label class="check"><input type="checkbox" id="stitch" ${creator.stitch_disabled ? "disabled" : ""}> Stitch</label>` : ""}
+    </div>
+    <label class="check" style="margin-top:14px"><input type="checkbox" id="disclose"> Disclose post content</label>
+    <div class="sub" id="discl" hidden>
+      <label class="check"><input type="checkbox" id="yourbrand"> Your brand <span class="note">· you are promoting yourself or your own business</span></label>
+      <label class="check"><input type="checkbox" id="branded"> Branded content <span class="note">· in exchange for something of value from a third party</span></label>
+      <p class="note" id="label"></p>
+    </div>
+    <label class="check" style="margin-top:10px"><input type="checkbox" id="aigc" ${p.aigc ? "checked" : ""}> AI-generated content</label>
+    <p class="note" id="consent"></p>
+    <div class="row" style="margin-top:16px">
+      <button class="red" id="post" disabled>Post to TikTok</button>
+      ${video ? `<button class="ghost" id="draft">Send to TikTok inbox as a draft</button>` : ""}
+    </div>
+    <div id="status"></div>`;
+  const cap = $("#cap"), len = () => $("#len").textContent = cap.value.length;
+  cap.oninput = len; len();
+
+  const sync = () => {
+    const d = $("#disclose").checked, yb = $("#yourbrand").checked, bc = $("#branded").checked;
+    $("#discl").hidden = !d;
+    const priv = $("#priv");
+    [...priv.options].forEach(o => { if (o.value === "SELF_ONLY") o.disabled = d && bc; });
+    if (d && bc && priv.value === "SELF_ONLY") priv.value = "";
+    $("#label").textContent = !d ? "" : bc ? "Your post will be labeled \"Paid partnership\"." : yb ? "Your post will be labeled \"Promotional content\"." : "Choose at least one option.";
+    $("#consent").innerHTML = bc
+      ? 'By posting, you agree to TikTok\'s <a href="https://www.tiktok.com/legal/page/global/bc-policy/en" target="_blank">Branded Content Policy</a> and <a href="https://www.tiktok.com/legal/page/global/music-usage-confirmation/en" target="_blank">Music Usage Confirmation</a>.'
+      : 'By posting, you agree to TikTok\'s <a href="https://www.tiktok.com/legal/page/global/music-usage-confirmation/en" target="_blank">Music Usage Confirmation</a>.';
+    $("#post").disabled = !priv.value || (d && !yb && !bc);
+  };
+  ["priv", "disclose", "yourbrand", "branded"].forEach(i => $("#" + i).onchange = sync); sync();
+
+  $("#post").onclick = () => send(p, "post");
+  if (video) $("#draft").onclick = () => send(p, "draft");
+}
+
+async function send(p, mode) {
+  const s = $("#status"), v = id => !!($("#" + id) && $("#" + id).checked);
+  s.innerHTML = `<p class="note">Uploading to TikTok…</p>`;
+  document.querySelectorAll("#editor button").forEach(b => b.disabled = true);
+  try {
+    const r = await api("/api/post", {id: p.id, mode, consent: true, caption: $("#cap").value, privacy: $("#priv").value,
+      comment: v("comment"), duet: v("duet"), stitch: v("stitch"), aigc: v("aigc"),
+      your_brand: v("disclose") && v("yourbrand"), branded: v("disclose") && v("branded")});
+    s.innerHTML = `<p class="note">Sent. TikTok is processing it, this can take a few minutes.</p>`;
+    for (let i = 0; i < 60; i++) {
+      const st = await api("/api/status?id=" + encodeURIComponent(r.publish_id));
+      s.innerHTML = `<p class="note">Status: ${st.status}</p>`;
+      if (st.status === "PUBLISH_COMPLETE") { s.innerHTML = `<p class="ok">Posted to @${creator.creator_username}.</p>`; return; }
+      if (st.status === "SEND_TO_USER_INBOX") { s.innerHTML = `<p class="ok">Sent to your TikTok inbox. Open TikTok to add a sound and post it.</p>`; return; }
+      if (st.status === "FAILED") { s.innerHTML = `<p class="err">TikTok could not publish it: ${st.fail_reason}</p>`; return; }
+      await new Promise(r => setTimeout(r, 4000));
+    }
+  } catch (e) { s.innerHTML = `<p class="err">${e.message}</p>`; }
+  finally { document.querySelectorAll("#editor button").forEach(b => b.disabled = false); }
+}
+start();
+</script>
+</body></html>
