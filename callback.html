@@ -1,0 +1,7 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>LarpToBe Publisher · sign-in</title><link rel="stylesheet" href="estilo.css"></head>
+<body><main><h1>Signing in…</h1><p id="m">Passing the sign-in back to LarpToBe Publisher on this computer.</p>
+<script>
+// TikTok only allows https redirects: this page hands the one-time code to the local tool.
+var q = location.search;
+location.replace("http://127.0.0.1:8765/callback" + q);
+</script></main></body></html>

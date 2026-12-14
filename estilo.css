@@ -1,0 +1,7 @@
+body{margin:0;background:#0b0a09 url(lienzo.jpg);color:#F2EFE8;font:17px/1.65 Georgia,serif}
+main{max-width:720px;margin:0 auto;padding:56px 24px}
+h1{font-size:2.1rem;letter-spacing:.06em;margin:0 0 .2em}
+h2{font-size:1.15rem;margin-top:2em;color:#E3241B}
+a{color:#F2EFE8}
+p.meta{color:#B9B5AC}
+img.logo{width:72px;height:72px;border-radius:50%}
